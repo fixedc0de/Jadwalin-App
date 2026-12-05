@@ -1,5 +1,6 @@
 package com.oxygen.jadwalin.ui.compose
 
+import android.util.Patterns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,11 +22,44 @@ import androidx.compose.ui.unit.sp
 fun LoginScreen(
     onLogin: (String, String) -> Unit,
     onNavigateToRegister: () -> Unit,
+    onNavigateToForgotPassword: () -> Unit = {},
     isLoading: Boolean = false
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+
+    var emailError by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
+
     val colors = JadwalinTheme.colors
+
+    fun validateAndSubmit() {
+        val trimmedEmail = email.trim()
+        val trimmedPass = password.trim()
+
+        var isValid = true
+
+        if (trimmedEmail.isEmpty()) {
+            emailError = "Email wajib diisi"
+            isValid = false
+        } else if (!Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
+            emailError = "Format email tidak valid (contoh: user@gmail.com)"
+            isValid = false
+        } else {
+            emailError = null
+        }
+
+        if (trimmedPass.isEmpty()) {
+            passwordError = "Password wajib diisi"
+            isValid = false
+        } else {
+            passwordError = null
+        }
+
+        if (isValid) {
+            onLogin(trimmedEmail, trimmedPass)
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
         Box(modifier = Modifier.fillMaxWidth().height(240.dp).background(JadwalinTheme.gradient))
@@ -50,40 +84,67 @@ fun LoginScreen(
                 Column(modifier = Modifier.padding(24.dp)) {
                     OutlinedTextField(
                         value = email,
-                        onValueChange = { email = it },
+                        onValueChange = { 
+                            email = it
+                            if (emailError != null) emailError = null
+                        },
                         label = { Text("Email") },
                         modifier = Modifier.fillMaxWidth(),
                         shape = JadwalinShapes.Input,
                         leadingIcon = { Icon(Icons.Rounded.Email, null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        isError = emailError != null,
+                        supportingText = emailError?.let { err -> { Text(err, color = colors.error) } },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = colors.textPrimary,
                             unfocusedTextColor = colors.textPrimary,
                             focusedBorderColor = colors.primary,
-                            unfocusedBorderColor = colors.divider
-                        )
+                            unfocusedBorderColor = colors.divider,
+                            errorBorderColor = colors.error
+                        ),
+                        singleLine = true
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = password,
-                        onValueChange = { password = it },
+                        onValueChange = { 
+                            password = it
+                            if (passwordError != null) passwordError = null
+                        },
                         label = { Text("Password") },
                         modifier = Modifier.fillMaxWidth(),
                         shape = JadwalinShapes.Input,
                         visualTransformation = PasswordVisualTransformation(),
                         leadingIcon = { Icon(Icons.Rounded.Lock, null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        isError = passwordError != null,
+                        supportingText = passwordError?.let { err -> { Text(err, color = colors.error) } },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = colors.textPrimary,
                             unfocusedTextColor = colors.textPrimary,
                             focusedBorderColor = colors.primary,
-                            unfocusedBorderColor = colors.divider
-                        )
+                            unfocusedBorderColor = colors.divider,
+                            errorBorderColor = colors.error
+                        ),
+                        singleLine = true
                     )
-                    Spacer(modifier = Modifier.height(32.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = onNavigateToForgotPassword,
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
+                            Text("Lupa Password?", fontSize = 13.sp, color = colors.primary, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
                     
                     Button(
-                        onClick = { onLogin(email, password) },
+                        onClick = { validateAndSubmit() },
                         modifier = Modifier.fillMaxWidth().height(56.dp),
                         shape = JadwalinShapes.Button,
                         colors = ButtonDefaults.buttonColors(containerColor = colors.primary),

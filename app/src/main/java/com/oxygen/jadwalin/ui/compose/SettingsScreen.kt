@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,8 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import com.oxygen.jadwalin.data.local.CategoryPreferences
 import com.oxygen.jadwalin.data.local.ThemePreferences
 import com.oxygen.jadwalin.ui.viewmodel.AuthViewModel
+import com.oxygen.jadwalin.ui.viewmodel.JadwalViewModel
 import com.oxygen.jadwalin.ui.viewmodel.SettingsViewModel
 import com.oxygen.jadwalin.ui.viewmodel.ThemeViewModel
 
@@ -41,6 +44,7 @@ fun SettingsScreen(
     themeVm: ThemeViewModel? = null,
     authVm: AuthViewModel? = null,
     settingsVm: SettingsViewModel? = null,
+    jadwalVm: JadwalViewModel? = null,
     onLogout: () -> Unit = {},
     onNavigateToDevInfo: () -> Unit = {},
     onNavigateToAppInfo: () -> Unit = {}
@@ -55,9 +59,13 @@ fun SettingsScreen(
     val defaultSnooze by if (settingsVm != null) settingsVm.defaultSnooze.collectAsState() else remember { mutableIntStateOf(10) }
     val alarmSoundUri by if (settingsVm != null) settingsVm.alarmSoundUri.collectAsState() else remember { mutableStateOf<String?>(null) }
 
+    val categories by if (jadwalVm != null) jadwalVm.categories.collectAsState() else remember { mutableStateOf(CategoryPreferences.DEFAULT_CATEGORIES) }
+
     var showProfileDialog by remember { mutableStateOf(false) }
     var showSnoozeDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
+    var showManageCategoriesDialog by remember { mutableStateOf(false) }
+    var showAddCategoryDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val colors = JadwalinTheme.colors
@@ -90,6 +98,93 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showProfileDialog = false }) {
+                    Text("Tutup", color = colors.primary)
+                }
+            },
+            containerColor = colors.cardBackground
+        )
+    }
+
+    if (showAddCategoryDialog) {
+        AddCategoryDialog(
+            onDismiss = { showAddCategoryDialog = false },
+            onConfirm = { name, colorHex ->
+                jadwalVm?.addCategory(name, colorHex)
+                showAddCategoryDialog = false
+                Toast.makeText(context, "Kategori '$name' berhasil ditambahkan", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    if (showManageCategoriesDialog) {
+        AlertDialog(
+            onDismissRequest = { showManageCategoriesDialog = false },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Kelola Kategori", fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                    IconButton(onClick = { showAddCategoryDialog = true }) {
+                        Icon(Icons.Rounded.AddCircle, contentDescription = "Tambah", tint = colors.primary)
+                    }
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Daftar Kategori Anda:", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                    
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(categories) { cat ->
+                            val catColor = parseColorHex(cat.colorHex, colors.primary)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.pillBackground)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier.size(12.dp).clip(CircleShape).background(catColor)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = cat.name,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textPrimary,
+                                        fontSize = 14.sp
+                                    )
+                                    if (cat.isDefault) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("(Bawaan)", fontSize = 10.sp, color = colors.textHint)
+                                    }
+                                }
+
+                                if (!cat.isDefault) {
+                                    IconButton(
+                                        onClick = {
+                                            jadwalVm?.deleteCategory(cat.name)
+                                            Toast.makeText(context, "Kategori '${cat.name}' dihapus", Toast.LENGTH_SHORT).show()
+                                        },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteOutline, null, tint = colors.error, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showManageCategoriesDialog = false }) {
                     Text("Tutup", color = colors.primary)
                 }
             },
@@ -147,6 +242,9 @@ fun SettingsScreen(
                     val mins = tempValue.toInt().coerceIn(1, 60)
                     settingsVm?.setReminderMinutes(mins)
                     showReminderDialog = false
+                    androidx.work.WorkManager.getInstance(context).enqueue(
+                        androidx.work.OneTimeWorkRequestBuilder<com.oxygen.jadwalin.util.RescheduleAlarmsWorker>().build()
+                    )
                     Toast.makeText(context, "Pengingat disetel $mins menit sebelum jadwal", Toast.LENGTH_SHORT).show()
                 }) {
                     Text("Simpan", color = colors.primary, fontWeight = FontWeight.Bold)
@@ -230,6 +328,22 @@ fun SettingsScreen(
                     email = userEmail,
                     onClick = { showProfileDialog = true }
                 ) 
+            }
+
+            // KELOLA KATEGORI
+            item {
+                SettingsSection(title = "KELOLA KATEGORI") {
+                    SettingsItem(
+                        icon = Icons.Rounded.Category,
+                        iconBg = colors.primary.copy(alpha = 0.15f),
+                        iconTint = colors.primary,
+                        title = "Kategori Jadwal",
+                        subtitle = "${categories.size} Kategori Tersedia (Kustom & Bawaan)",
+                        trailing = { ValuePill(text = "${categories.size}") },
+                        showChevron = true,
+                        onClick = { showManageCategoriesDialog = true }
+                    )
+                }
             }
 
             // TAMPILAN & TEMA
@@ -367,7 +481,7 @@ fun SettingsScreen(
                         iconTint = colors.textSecondary,
                         title = "Developer Info",
                         subtitle = "Pengembang & kontributor",
-                        trailing = { ValuePill(text = "Tim Oxygen") },
+                        trailing = { ValuePill(text = "Tim AturAja") },
                         showChevron = true,
                         onClick = onNavigateToDevInfo
                     )
@@ -399,7 +513,7 @@ fun SettingsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(text = "Versi 1.0.0 (Build 2026)", fontSize = 12.sp, color = colors.textHint)
-                    Text(text = "Dibuat dengan dedikasi oleh Tim Oxygen", fontSize = 12.sp, color = colors.textHint)
+                    Text(text = "Dibuat dengan dedikasi oleh Tim AturAja", fontSize = 12.sp, color = colors.textHint)
                 }
             }
             item { Spacer(modifier = Modifier.height(120.dp)) }

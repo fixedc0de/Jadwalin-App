@@ -40,6 +40,9 @@ class AlarmService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         if (action == "STOP_ALARM") {
+            CoroutineScope(Dispatchers.IO).launch {
+                appPrefs.clearActiveSnooze()
+            }
             stopSelf()
             return START_NOT_STICKY
         } else if (action == "SNOOZE_ALARM") {
@@ -72,15 +75,21 @@ class AlarmService : Service() {
         val snoozeIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).format(now.time)
 
         val cleanJudul = judul.replace(Regex("""\s*\(Snooze.*?\)"""), "").trim()
+        val snoozeJudul = "$cleanJudul (Snooze ${minutes}m)"
 
         AlarmScheduler.scheduleAlarm(
             ctx = this,
             id = id,
-            judul = "$cleanJudul (Snooze ${minutes}m)",
+            judul = snoozeJudul,
             iso = snoozeIso,
             menitSebelum = 0,
             isRecurring = false
         )
+
+        // Persist status Snooze agar terselamatkan jika HP reboot
+        CoroutineScope(Dispatchers.IO).launch {
+            appPrefs.saveActiveSnooze(id, snoozeJudul, snoozeIso)
+        }
     }
 
     private fun showNotification(id: Int, judul: String, iso: String, menitSebelum: Int, isRecurring: Boolean, defaultSnooze: Int = 10) {
@@ -204,7 +213,7 @@ class AlarmService : Service() {
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            throw e // Rethrow to trigger fallback in startAlarm
+            throw e
         }
     }
 

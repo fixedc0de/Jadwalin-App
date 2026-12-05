@@ -6,7 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.platform.ComposeView
 import androidx.fragment.app.Fragment
-import com.oxygen.jadwalin.ui.compose.DeveloperInfoScreen
+import com.oxygen.jadwalin.ui.compose.AppInfoScreen
 import com.oxygen.jadwalin.ui.compose.JadwalinTheme
 
 class AppInfoFragment : Fragment() {
@@ -19,7 +19,7 @@ class AppInfoFragment : Fragment() {
         return ComposeView(requireContext()).apply {
             setContent {
                 JadwalinTheme {
-                    DeveloperInfoScreen(
+                    AppInfoScreen(
                         onBackClick = { parentFragmentManager.popBackStack() }
                     )
                 }

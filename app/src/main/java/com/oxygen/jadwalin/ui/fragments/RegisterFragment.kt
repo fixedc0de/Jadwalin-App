@@ -5,9 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.platform.ComposeView
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
@@ -22,6 +20,7 @@ import com.oxygen.jadwalin.data.remote.NetworkClient
 import com.oxygen.jadwalin.data.repository.AuthRepository
 import com.oxygen.jadwalin.data.repository.JadwalRepository
 import com.oxygen.jadwalin.ui.compose.JadwalinTheme
+import com.oxygen.jadwalin.ui.compose.OtpVerificationScreen
 import com.oxygen.jadwalin.ui.compose.RegisterScreen
 import com.oxygen.jadwalin.ui.viewmodel.*
 
@@ -43,31 +42,65 @@ class RegisterFragment : Fragment() {
         return ComposeView(requireContext()).apply {
             setContent {
                 val authState by viewModel.authState.collectAsState()
+                var pendingOtpEmail by remember { mutableStateOf<String?>(null) }
 
                 JadwalinTheme {
-                    RegisterScreen(
-                        onRegister = { name, email, pass ->
-                            if (name.isNotEmpty() && email.isNotEmpty() && pass.isNotEmpty()) {
+                    val currentEmail = pendingOtpEmail
+                    if (currentEmail == null) {
+                        RegisterScreen(
+                            onRegister = { name, email, pass ->
                                 viewModel.register(email, pass, name)
-                            } else {
-                                Toast.makeText(context, "Harap isi semua field", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        onNavigateToLogin = { findNavController().popBackStack() },
-                        isLoading = authState is AuthState.Loading
-                    )
+                            },
+                            onNavigateToLogin = { findNavController().popBackStack() },
+                            isLoading = authState is AuthState.Loading
+                        )
+                    } else {
+                        OtpVerificationScreen(
+                            email = currentEmail,
+                            onVerifyOtp = { email, otp ->
+                                if (otp.length == 6) {
+                                    viewModel.verifyOtp(email, otp)
+                                } else {
+                                    Toast.makeText(context, "Kode OTP harus 6 digit", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onResendOtp = { email ->
+                                viewModel.resendOtp(email)
+                            },
+                            onBackToLogin = {
+                                pendingOtpEmail = null
+                                viewModel.resetState()
+                            },
+                            isLoading = authState is AuthState.Loading
+                        )
+                    }
                 }
 
                 LaunchedEffect(authState) {
-                    when (authState) {
+                    when (val state = authState) {
+                        is AuthState.RegisterPendingOtp -> {
+                            Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
+                            pendingOtpEmail = state.email
+                        }
+                        is AuthState.VerifySuccess -> {
+                            Toast.makeText(context, state.message, Toast.LENGTH_SHORT).show()
+                            jadwalVm.syncData()
+                            findNavController().navigate(R.id.action_registerFragment_to_berandaFragment)
+                        }
+                        is AuthState.ResendOtpSuccess -> {
+                            Toast.makeText(context, state.message, Toast.LENGTH_SHORT).show()
+                        }
                         is AuthState.Success -> {
-                            Toast.makeText(context, (authState as AuthState.Success).message, Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, state.message, Toast.LENGTH_SHORT).show()
                             jadwalVm.syncData()
                             findNavController().navigate(R.id.action_registerFragment_to_berandaFragment)
                         }
                         is AuthState.Error -> {
-                            Toast.makeText(context, (authState as AuthState.Error).message, Toast.LENGTH_SHORT).show()
-                            viewModel.resetState()
+                            Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
+                            // Jika error (misalnya email sudah terdaftar), tetap di RegisterScreen
+                            if (pendingOtpEmail == null) {
+                                viewModel.resetState()
+                            }
                         }
                         else -> {}
                     }

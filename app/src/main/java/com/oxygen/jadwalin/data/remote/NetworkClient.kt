@@ -21,8 +21,8 @@ object NetworkClient {
             val request = chain.request()
             val path = request.url.encodedPath
             
-            // JANGAN tambahkan token untuk login dan register
-            if (path.contains("auth/login") || path.contains("auth/register")) {
+            // JANGAN tambahkan token untuk endpoint autentikasi (login, register, verify-otp, resend-otp)
+            if (path.contains("auth/")) {
                 return@Interceptor chain.proceed(request)
             }
 

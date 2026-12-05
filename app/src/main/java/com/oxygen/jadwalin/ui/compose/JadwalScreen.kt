@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.oxygen.jadwalin.data.local.CategoryItem
 import com.oxygen.jadwalin.data.local.JadwalEntity
 import com.oxygen.jadwalin.ui.viewmodel.JadwalUiState
 import com.oxygen.jadwalin.ui.viewmodel.JadwalViewModel
@@ -35,6 +35,8 @@ fun JadwalScreen(
     onEditJadwal: (JadwalEntity) -> Unit = {}
 ) {
     val uiState by vm.uiState.collectAsState()
+    val categories by vm.categories.collectAsState()
+
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("Semua") }
     var selectedSortOption by remember { mutableStateOf("terdekat") }
@@ -175,18 +177,25 @@ fun JadwalScreen(
                 )
             }
 
+            // Dynamic Category Filter Chips
             item {
-                val filters = listOf("Semua", "Kuliah", "Sekolah", "Kerja")
+                val filterNames = remember(categories) {
+                    listOf("Semua") + categories.map { it.name }.distinct()
+                }
+
                 LazyRow(
                     modifier = Modifier.fillMaxWidth().offset(x = (-24).dp),
                     contentPadding = PaddingValues(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(filters) { filter ->
-                        val isSelected = selectedFilter == filter
+                    items(filterNames) { filter ->
+                        val isSelected = (selectedFilter.equals(filter, ignoreCase = true))
+                        val catItem = categories.find { it.name.equals(filter, ignoreCase = true) }
+                        val chipColor = if (catItem != null) parseColorHex(catItem.colorHex, colors.primary) else colors.primary
+
                         Surface(
                             onClick = { selectedFilter = filter },
-                            color = if (isSelected) colors.primaryDark else colors.cardBackground,
+                            color = if (isSelected) chipColor else colors.cardBackground,
                             shape = JadwalinShapes.Chip,
                             border = if (isSelected) null else androidx.compose.foundation.BorderStroke(1.dp, colors.divider)
                         ) {
@@ -239,6 +248,7 @@ fun JadwalScreen(
                     else items(filtered) { item ->
                         DetailedAlarmCard(
                             item = item,
+                            categories = categories,
                             onToggle = { 
                                 vm.updateJadwal(item.copy(is_active = !item.is_active))
                             },
@@ -285,6 +295,7 @@ fun JadwalStatusBar(onActivateAll: () -> Unit) {
 @Composable
 fun DetailedAlarmCard(
     item: JadwalEntity,
+    categories: List<CategoryItem> = emptyList(),
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onEdit: () -> Unit = {}
@@ -295,11 +306,16 @@ fun DetailedAlarmCard(
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(date!!)
     } catch (e: Exception) { "00:00" }
 
-    val categoryColor = when (item.kategori.lowercase()) {
-        "kuliah" -> colors.catKuliah
-        "kerja", "proyek" -> colors.catKerja
-        "pribadi" -> colors.catPribadi
-        else -> colors.primary
+    val catItem = categories.find { it.name.equals(item.kategori, ignoreCase = true) }
+    val categoryColor = if (catItem != null) {
+        parseColorHex(catItem.colorHex, colors.primary)
+    } else {
+        when (item.kategori.lowercase()) {
+            "kuliah" -> colors.catKuliah
+            "kerja", "proyek" -> colors.catKerja
+            "pribadi" -> colors.catPribadi
+            else -> colors.primary
+        }
     }
 
     Card(
@@ -328,12 +344,25 @@ fun DetailedAlarmCard(
                     }
                 }
                 Text(item.judul, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                
+                // Menampilkan Deskripsi jika ada
+                if (!item.deskripsi.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = item.deskripsi,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                }
+
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Repeat, null, tint = colors.textHint, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(if (item.isRecurring) "Berulang" else "Sekali", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-                    if (item.lokasi != null) {
+                    
+                    // Menampilkan Lokasi jika ada
+                    if (!item.lokasi.isNullOrBlank()) {
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(text = "●", fontSize = 6.sp, color = colors.divider)
                         Spacer(modifier = Modifier.width(12.dp))

@@ -1,7 +1,6 @@
 package com.oxygen.jadwalin.ui
 
 import android.app.KeyguardManager
-import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -10,12 +9,18 @@ import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.oxygen.jadwalin.R
+import com.oxygen.jadwalin.data.local.AppPreferences
 import com.oxygen.jadwalin.util.AlarmService
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 
 class AlarmActivity : AppCompatActivity() {
 
+    private lateinit var appPrefs: AppPreferences
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appPrefs = AppPreferences(this)
 
         // 1. Paksa layar menyala dan tampilkan di atas lock screen (Versi Modern)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -43,6 +48,10 @@ class AlarmActivity : AppCompatActivity() {
         
         findViewById<TextView>(R.id.tvAlarmJudul).text = "⏰ $judul"
 
+        val defaultSnooze = runBlocking {
+            try { appPrefs.defaultSnoozeFlow.first() } catch (_: Exception) { 10 }
+        }
+
         // 2. Tombol Matikan Alarm
         findViewById<Button>(R.id.btnMatikan).setOnClickListener {
             val stopIntent = Intent(this, AlarmService::class.java).apply { action = "STOP_ALARM" }
@@ -50,13 +59,27 @@ class AlarmActivity : AppCompatActivity() {
             finish()
         }
 
-        // 3. Tombol Snooze dengan Pilihan (5, 7, 10 Menit)
-        findViewById<Button>(R.id.btnSnooze).setOnClickListener {
-            val options = arrayOf("5 Menit", "7 Menit", "10 Menit")
-            val minutesArray = intArrayOf(5, 7, 10)
+        // 3. Tombol Snooze (1x Klik langsung tunda sesuai preferensi Settings, Tekan Lama untuk ganti durasi)
+        val btnSnooze = findViewById<Button>(R.id.btnSnooze)
+        btnSnooze.text = "Snooze (${defaultSnooze}m)"
+
+        btnSnooze.setOnClickListener {
+            val snoozeIntent = Intent(this, AlarmService::class.java).apply {
+                action = "SNOOZE_ALARM"
+                putExtra("ID", id)
+                putExtra("JUDUL", judul)
+                putExtra("MINUTES", defaultSnooze)
+            }
+            startService(snoozeIntent)
+            finish()
+        }
+
+        btnSnooze.setOnLongClickListener {
+            val options = arrayOf("5 Menit", "7 Menit", "10 Menit", "15 Menit")
+            val minutesArray = intArrayOf(5, 7, 10, 15)
 
             androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("Pilih Waktu Tunda (Snooze)")
+                .setTitle("Pilih Durasi Snooze Khusus")
                 .setItems(options) { _, which ->
                     val selectedMinutes = minutesArray[which]
                     val snoozeIntent = Intent(this, AlarmService::class.java).apply {
@@ -70,6 +93,7 @@ class AlarmActivity : AppCompatActivity() {
                 }
                 .setNegativeButton("Batal", null)
                 .show()
+            true
         }
     }
 }

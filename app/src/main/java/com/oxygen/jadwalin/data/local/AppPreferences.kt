@@ -19,6 +19,11 @@ class AppPreferences(private val context: Context) {
         private val AUTO_VIBRATE_KEY = booleanPreferencesKey("auto_vibrate")
         private val CRESCENDO_KEY = booleanPreferencesKey("crescendo_volume")
         private val DEFAULT_SNOOZE_KEY = intPreferencesKey("default_snooze_minutes")
+
+        // Keys untuk Menyimpan Info Snooze Aktif (Persist saat Reboot)
+        private val SNOOZE_ID_KEY = intPreferencesKey("active_snooze_id")
+        private val SNOOZE_JUDUL_KEY = stringPreferencesKey("active_snooze_judul")
+        private val SNOOZE_ISO_KEY = stringPreferencesKey("active_snooze_iso")
     }
 
     // Token JWT
@@ -73,6 +78,27 @@ class AppPreferences(private val context: Context) {
     val defaultSnoozeFlow: Flow<Int> = context.appDataStore.data.map { it[DEFAULT_SNOOZE_KEY] ?: 10 }
     suspend fun saveDefaultSnooze(minutes: Int) {
         context.appDataStore.edit { it[DEFAULT_SNOOZE_KEY] = minutes }
+    }
+
+    // Active Snooze Persistence
+    val activeSnoozeIdFlow: Flow<Int> = context.appDataStore.data.map { it[SNOOZE_ID_KEY] ?: -1 }
+    val activeSnoozeJudulFlow: Flow<String?> = context.appDataStore.data.map { it[SNOOZE_JUDUL_KEY] }
+    val activeSnoozeIsoFlow: Flow<String?> = context.appDataStore.data.map { it[SNOOZE_ISO_KEY] }
+
+    suspend fun saveActiveSnooze(id: Int, judul: String, iso: String) {
+        context.appDataStore.edit { prefs ->
+            prefs[SNOOZE_ID_KEY] = id
+            prefs[SNOOZE_JUDUL_KEY] = judul
+            prefs[SNOOZE_ISO_KEY] = iso
+        }
+    }
+
+    suspend fun clearActiveSnooze() {
+        context.appDataStore.edit { prefs ->
+            prefs.remove(SNOOZE_ID_KEY)
+            prefs.remove(SNOOZE_JUDUL_KEY)
+            prefs.remove(SNOOZE_ISO_KEY)
+        }
     }
 
     suspend fun clearAll() {

@@ -1,5 +1,11 @@
 package com.oxygen.jadwalin.ui.compose
 
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,8 +35,6 @@ import com.oxygen.jadwalin.data.local.JadwalEntity
 import com.oxygen.jadwalin.ui.viewmodel.AuthViewModel
 import com.oxygen.jadwalin.ui.viewmodel.JadwalUiState
 import com.oxygen.jadwalin.ui.viewmodel.JadwalViewModel
-import com.oxygen.jadwalin.ui.viewmodel.SettingsViewModel
-import com.oxygen.jadwalin.util.AlarmScheduler
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -43,23 +47,109 @@ fun HomeScreen(
     val uiState by if (vm != null) vm.uiState.collectAsState() else remember { mutableStateOf(JadwalUiState.Loading) }
     val userName by if (authVm != null) authVm.userName.collectAsState() else remember { mutableStateOf("User") }
     val colors = JadwalinTheme.colors
+    val context = LocalContext.current
 
+    // Cek Izin Exact Alarm secara real-time
+    val alarmManager = remember(context) { context.getSystemService(Context.ALARM_SERVICE) as AlarmManager }
+    val isExactAlarmGranted = remember(context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            alarmManager.canScheduleExactAlarms()
+        } else {
+            true
+        }
+    }
+
+    // Tampilkan Red Badge Dot jika ada peringatan sistem (Izin Exact Alarm mati)
+    val hasSystemWarning = !isExactAlarmGranted
     var showNotifDialog by remember { mutableStateOf(false) }
 
     if (showNotifDialog) {
         AlertDialog(
             onDismissRequest = { showNotifDialog = false },
-            title = { Text("Pusat Notifikasi", fontWeight = FontWeight.Bold, color = colors.textPrimary) },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Notifications, contentDescription = null, tint = colors.primary, modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Pusat Notifikasi & Sistem", fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                }
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("• Sinkronisasi Cloud: Aktif dan Terhubung", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
-                    Text("• Layanan Alarm: Siaga (Exact Alarm Enabled)", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
-                    Text("• Semua sistem berjalan normal.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // 1. Status Alarm Presisi (Exact Alarm Check)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isExactAlarmGranted) colors.success.copy(alpha = 0.1f) else colors.error.copy(alpha = 0.1f)
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = if (isExactAlarmGranted) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+                                    contentDescription = null,
+                                    tint = if (isExactAlarmGranted) colors.success else colors.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isExactAlarmGranted) "Alarm Presisi: Aktif" else "Peringatan: Izin Alarm Presisi Mati",
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isExactAlarmGranted) colors.success else colors.error,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (isExactAlarmGranted)
+                                    "Jadwal pengingat Anda akan berbunyi tepat pada waktunya."
+                                else
+                                    "Tanpa izin ini, sistem Android dapat menunda alarm untuk menghemat baterai.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+
+                            if (!isExactAlarmGranted) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Button(
+                                    onClick = {
+                                        showNotifDialog = false
+                                        try {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                                    data = Uri.fromParts("package", context.packageName, null)
+                                                }
+                                                context.startActivity(intent)
+                                            }
+                                        } catch (_: Exception) {
+                                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                data = Uri.fromParts("package", context.packageName, null)
+                                            }
+                                            context.startActivity(intent)
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.error),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Buka Pengaturan HP", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Pemberitahuan Developer / Status Cloud
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Pemberitahuan Sistem:", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary, fontWeight = FontWeight.Bold)
+                        Text("• Sinkronisasi Cloud: Aktif dan Terhubung", style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
+                        Text("• Layanan Alarm: Service Siaga di Latar Belakang", style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
+                        Text("• Versi Aplikasi: Jadwalin v1.0.0 (Build Terbaru)", style = MaterialTheme.typography.bodySmall, color = colors.textHint)
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showNotifDialog = false }) {
-                    Text("Tutup", color = colors.primary)
+                    Text("Tutup", color = colors.primary, fontWeight = FontWeight.Bold)
                 }
             },
             containerColor = colors.cardBackground
@@ -67,7 +157,13 @@ fun HomeScreen(
     }
 
     Scaffold(
-        topBar = { HomeHeader(userName, onNotificationClick = { showNotifDialog = true }) },
+        topBar = {
+            HomeHeader(
+                userName = userName,
+                hasBadgeDot = hasSystemWarning,
+                onNotificationClick = { showNotifDialog = true }
+            )
+        },
         containerColor = colors.background
     ) { padding ->
         when (val state = uiState) {
@@ -119,7 +215,11 @@ fun HomeScreen(
 }
 
 @Composable
-fun HomeHeader(userName: String, onNotificationClick: () -> Unit) {
+fun HomeHeader(
+    userName: String,
+    hasBadgeDot: Boolean = false,
+    onNotificationClick: () -> Unit
+) {
     val colors = JadwalinTheme.colors
     val formattedName = remember(userName) {
         userName.split(" ").filter { it.isNotEmpty() }.joinToString(" ") { word ->
@@ -162,13 +262,25 @@ fun HomeHeader(userName: String, onNotificationClick: () -> Unit) {
                 shadowElevation = if (isSystemInDarkTheme()) 0.dp else 2.dp,
                 border = if (isSystemInDarkTheme()) androidx.compose.foundation.BorderStroke(1.dp, colors.divider) else null
             ) {
-                Box(modifier = Modifier.padding(10.dp)) {
+                Box(
+                    modifier = Modifier.padding(10.dp),
+                    contentAlignment = Alignment.TopEnd
+                ) {
                     Icon(
                         Icons.Outlined.Notifications, 
                         contentDescription = "Notifikasi", 
                         tint = colors.textPrimary,
                         modifier = Modifier.size(22.dp)
                     )
+                    if (hasBadgeDot) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(colors.error)
+                                .offset(x = 2.dp, y = (-2).dp)
+                        )
+                    }
                 }
             }
         }

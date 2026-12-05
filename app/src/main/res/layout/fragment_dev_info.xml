@@ -83,7 +83,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Dibalik setiap fitur hebat ada dedikasi yang tak kenal lelah. Tim Oxygen berkomitmen memberikan solusi teknologi terbaik untuk Anda."
+                        android:text="Dibalik setiap fitur hebat ada dedikasi yang tak kenal lelah. Tim AturAja berkomitmen memberikan solusi teknologi terbaik untuk Anda."
                         android:textColor="@color/text_primary"
                         android:textSize="16sp"
                         android:lineSpacingExtra="4dp" />
@@ -193,7 +193,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="32dp"
                 android:gravity="center"
-                android:text="Crafted with passion by Oxygen Team"
+                android:text="Crafted with passion by AturAja Team"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp"
                 android:textStyle="italic" />

@@ -12,10 +12,13 @@ import androidx.navigation.fragment.findNavController
 import com.oxygen.jadwalin.R
 import com.oxygen.jadwalin.data.local.AppDatabase
 import com.oxygen.jadwalin.data.local.AppPreferences
+import com.oxygen.jadwalin.data.local.CategoryPreferences
 import com.oxygen.jadwalin.data.local.ThemePreferences
 import com.oxygen.jadwalin.data.remote.AuthApi
+import com.oxygen.jadwalin.data.remote.JadwalApi
 import com.oxygen.jadwalin.data.remote.NetworkClient
 import com.oxygen.jadwalin.data.repository.AuthRepository
+import com.oxygen.jadwalin.data.repository.JadwalRepository
 import com.oxygen.jadwalin.ui.compose.JadwalinTheme
 import com.oxygen.jadwalin.ui.compose.SettingsScreen
 import com.oxygen.jadwalin.ui.viewmodel.*
@@ -24,6 +27,13 @@ class SettingsFragment : Fragment() {
 
     private val themeVm: ThemeViewModel by activityViewModels {
         ThemeViewModelFactory(ThemePreferences(requireContext()))
+    }
+
+    private val jadwalVm: JadwalViewModel by activityViewModels {
+        val d = AppDatabase.getDatabase(requireContext()).jadwalDao()
+        val api = NetworkClient.getRetrofit(requireContext()).create(JadwalApi::class.java)
+        val catPrefs = CategoryPreferences(requireContext())
+        JadwalViewModelFactory(JadwalRepository(d, api), catPrefs)
     }
 
     override fun onCreateView(
@@ -45,6 +55,7 @@ class SettingsFragment : Fragment() {
                         themeVm = themeVm,
                         authVm = authVm,
                         settingsVm = settingsVm,
+                        jadwalVm = jadwalVm,
                         onLogout = { 
                             authVm.logout {
                                 try {
